@@ -37,6 +37,10 @@ UP_COLOR = "#D32F2F"    # 台灣習慣：漲 = 紅
 DOWN_COLOR = "#2E7D32"  # 跌 = 綠
 GOLD = "#B8860B"
 
+# 只在這段時間（台灣時間、週一到週五）傳 LINE，避免排程延遲時半夜吵人
+SEND_START = "08:30"
+SEND_END = "17:00"
+
 HEADERS = {"User-Agent": "gold-line-bot (personal, family gold price notifier)"}
 
 
@@ -294,7 +298,10 @@ def cmd_update(test=False):
         sys.exit(1)
 
     daily_doc = load_json(DATA_DIR / "daily.json", {"rows": []})
-    daily = {r[0]: r for r in daily_doc["rows"]}
+    # 週末沒有台灣交易日，清掉之前不小心寫進去的週六、週日資料
+    daily = {r[0]: r for r in daily_doc["rows"]
+             if datetime.strptime(r[0], "%Y-%m-%d").weekday() < 5}
+    is_weekday = now.weekday() < 5
     oldest = min(daily) if daily else today
     two_years_ago = f"{now.year - 2}-{now.strftime('%m-%d')}"
     if oldest > two_years_ago:  # 歷史不到 2 年就補抓（最多 5 年，用目前匯率換算）
@@ -317,7 +324,8 @@ def cmd_update(test=False):
     if not intraday or intraday[-1][0] < now_row[0]:
         intraday.append(now_row)
 
-    daily[today] = [today, round(spot["twd_g"], 2)]
+    if is_weekday:  # 週末不新增假的資料點
+        daily[today] = [today, round(spot["twd_g"], 2)]
     rows = sorted(daily.values(), key=lambda r: r[0])
     save_json(DATA_DIR / "daily.json",
               {"updated": now.strftime("%Y-%m-%d %H:%M"),
@@ -335,10 +343,21 @@ def cmd_update(test=False):
 
     OUT_DIR.mkdir(exist_ok=True)
     save_json(OUT_DIR / "message.json", msg)
-    save_json(OUT_DIR / "status.json", {"send": True, "reason": ""})
+    hm = now.strftime("%H:%M")
+    in_window = is_weekday and SEND_START <= hm <= SEND_END
+    if test:
+        send, reason = True, ""
+    elif in_window:
+        send, reason = True, ""
+    else:
+        send = False
+        reason = (f"現在台灣時間 {WEEKDAY[now.weekday()]} {hm}，不在平日 "
+                  f"{SEND_START}～{SEND_END}，只更新網頁資料、不傳 LINE")
+    save_json(OUT_DIR / "status.json", {"send": send, "reason": reason})
     print(f"國際金價 {spot['usd_oz']:,.2f} USD/oz × 匯率 {spot['fx']:.4f} "
           f"= {spot['twd_g']:,.1f} 元/公克，每錢 {qian(spot['twd_g']):,} 元；"
-          f"資料狀態 {spot['status']}（{spot['age']} 秒前）")
+          f"資料狀態 {spot['status']}（{spot['age']} 秒前）；"
+          f"{'會傳 LINE' if send else reason}")
 
 
 def cmd_send(image_url):
