@@ -9,6 +9,11 @@ on:
         description: "測試模式（休假日也會傳，標題加【測試】）"
         type: boolean
         default: true
+      channels:
+        description: "傳到哪裡（all = LINE 和 Discord 都傳）"
+        type: choice
+        options: [all, discord, line]
+        default: all
 
 permissions:
   contents: write
@@ -46,10 +51,12 @@ jobs:
           git pull --rebase origin main || true
           git push || (sleep 5 && git pull --rebase origin main && git push)
 
-      - name: 傳 LINE 訊息
+      - name: 傳 LINE／Discord 訊息
         env:
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           LINE_TO: ${{ secrets.LINE_TO }}
+          DISCORD_WEBHOOKS: ${{ secrets.DISCORD_WEBHOOKS }}
+          CHANNELS: ${{ inputs.channels }}
         run: |
           SHA=$(git rev-parse HEAD)
           python bot/main.py send "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${SHA}/docs/chart.png"
