@@ -103,3 +103,29 @@ cron-job.org 上的兩個排程（時區都是 Asia/Taipei）：
 | `.github/workflows/setup-richmenu.yml` | 設定聊天室按鈕的執行步驟 |
 | `docs/` | 走勢圖網頁和資料（程式每次執行會自動更新，不要手動改 `docs/data`） |
 | `config.json` | 心理價位等設定 |
+
+---
+
+# 虛擬貨幣行情偵測器（Discord）
+
+同一個專案裡的第二個工具：每天 5 個時段，把 6 個主要幣種的價格（USDT ＋ 台幣）和 24 小時漲跌發到 Discord。
+
+- 走勢網頁：https://a893413.github.io/gold-line-bot/crypto/（K 線、7 種時間範圍、USDT／台幣切換、持倉試算、近一年高低，每分鐘自動更新）
+- 幣種：BTC、ETH、BNB、XRP、SOL、TRX（市值前幾大、扣掉穩定幣和包裝幣，2026/12 查證）。要改就改 `bot/crypto.py` 和 `docs/crypto/index.html` 最上面的 `COINS`。
+- 幣價：幣安現貨公開行情（data-api.binance.vision；連不到就改用 OKX）
+- 台幣：MAX 交易所 USDT/TWD 成交價（連不到就改用美元匯率）
+
+| 東西 | 放在哪裡 |
+|---|---|
+| Discord Webhook（一行一個） | GitHub Secrets → `CRYPTO_DISCORD_WEBHOOKS` |
+| 流程 | `.github/workflows/crypto.yml`（虛擬貨幣行情） |
+
+cron-job.org 上的兩個排程（POST 到 `.../actions/workflows/crypto.yml/dispatches`，內容 `{"ref":"main","inputs":{"test":"false"}}`）：
+
+| 名稱 | 時區 | 時間（crontab） |
+|---|---|---|
+| 虛擬貨幣 00/08/12/16 | Asia/Taipei | `0 0,8,12,16 * * *` |
+| 虛擬貨幣 美盤開盤 | America/New_York | `31 9 * * *`（紐約 9:31，冬天＝台灣 22:31，夏天＝21:31，自動調整） |
+
+- 訊息標題會依時間自動標成【晨間日線】【午間速報】【歐盤時段】【美盤開盤】【午夜行情】；美股休市日（週末）的晚上那則顯示【晚間行情】。
+- 頻道介紹文：Actions → 虛擬貨幣行情 → Run workflow，「action」選 `intro`，發完到 Discord 對那則訊息按「釘選」。
