@@ -1,0 +1,68 @@
+name: 虛擬貨幣行情
+
+on:
+  # 由 cron-job.org 呼叫：
+  #   台灣時間每天 00:00、08:00、12:00、16:00（時區 Asia/Taipei）
+  #   紐約時間每天 09:31，美股開盤後一分鐘（時區 America/New_York，夏令時間自動調整）
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "測試模式（標題加【測試】）"
+        type: boolean
+        default: true
+      action:
+        description: "notify = 發行情；intro = 發頻道介紹文（發完到 Discord 釘選）"
+        type: choice
+        options: [notify, intro]
+        default: notify
+
+permissions:
+  contents: write
+
+concurrency:
+  group: crypto
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: 安裝套件
+        run: pip install -r bot/requirements.txt
+
+      - name: 發頻道介紹文
+        if: inputs.action == 'intro'
+        env:
+          CRYPTO_DISCORD_WEBHOOKS: ${{ secrets.CRYPTO_DISCORD_WEBHOOKS }}
+        run: python bot/crypto.py intro
+
+      - name: 抓幣價、更新資料和圖表
+        if: inputs.action != 'intro'
+        env:
+          TEST_MODE: ${{ inputs.test }}
+        run: python bot/crypto.py update
+
+      - name: 存檔（更新走勢網頁的資料）
+        if: inputs.action != 'intro'
+        run: |
+          git config user.name "crypto-bot"
+          git config user.email "crypto-bot@users.noreply.github.com"
+          git add docs/crypto
+          git commit -m "更新幣價 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')" || echo "資料沒有變化"
+          git pull --rebase origin main || true
+          git push || (sleep 5 && git pull --rebase origin main && git push)
+
+      - name: 發 Discord
+        if: inputs.action != 'intro'
+        env:
+          CRYPTO_DISCORD_WEBHOOKS: ${{ secrets.CRYPTO_DISCORD_WEBHOOKS }}
+        run: |
+          SHA=$(git rev-parse HEAD)
+          python bot/crypto.py send "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${SHA}/docs/crypto/chart.png"
