@@ -2,7 +2,7 @@
 
 製作人：戴瑋霆
 
-平日每天 5 次，自動把**國際金價換算成台幣的參考價**傳到 LINE 官方帳號「黃金價格偵測器」的好友。另外有一個會自動更新的走勢圖網頁。
+平日每天 5 次，自動把**國際金價換算成台幣的參考價**傳到 LINE 官方帳號「黃金價格偵測器」的好友，同時發到 Discord 頻道（可以設定很多個頻道）。另外有一個會自動更新的走勢圖網頁。
 
 - 走勢圖網頁：https://a893413.github.io/gold-line-bot/
 - 加好友：https://line.me/R/ti/p/@574cdcsz
@@ -18,9 +18,10 @@ cron-job.org（準時鬧鐘）
 GitHub Actions「金價通知」（.github/workflows/gold.yml）
    │ 1. 抓 XAUS 國際金價和美元匯率，換算每錢／每公克台幣價
    │ 2. 更新 docs/ 裡的資料和走勢圖（網頁跟著更新）
-   │ 3. 傳 LINE 訊息（含走勢圖）
+   │ 3. 傳 LINE 訊息、發 Discord（都附走勢圖）
    ▼
 LINE 官方帳號 → 媽媽的手機
+Discord 頻道（一個或很多個）→ 自己看
 ```
 
 - **價格來源**：XAUS（xaus.com）國際金價 × 美元匯率即時換算。1 錢 = 3.75 公克。
@@ -45,6 +46,7 @@ LINE 官方帳號 → 媽媽的手機
 | 東西 | 放在哪裡 | 用途 |
 |---|---|---|
 | LINE 金鑰（Channel access token） | GitHub → Settings → Secrets → `LINE_CHANNEL_ACCESS_TOKEN` | 讓程式能傳 LINE |
+| Discord Webhook 網址（一行一個，可以放很多個頻道） | GitHub → Settings → Secrets → `DISCORD_WEBHOOKS` | 讓程式能發到 Discord 頻道。網址等於發言鑰匙，拿到的人都能往那個頻道貼訊息 |
 | GitHub 金鑰（Fine-grained token，不會過期，只能動這個專案的 Actions） | cron-job.org 兩個排程的 Authorization 標頭 | 讓 cron-job.org 能叫 GitHub 執行 |
 | cron-job.org 帳號 | 你自己的登入 | 管理兩個排程 |
 
@@ -66,12 +68,15 @@ cron-job.org 上的兩個排程（時區都是 Asia/Taipei）：
 
 - **改傳送時間**：到 cron-job.org 改那兩個排程的時間（直接用台灣時間，不用換算）。
   如果新時間在 08:30 之前或 17:00 之後，也要改 `bot/main.py` 最上面的 `SEND_START`、`SEND_END`，不然那次不會傳。
-- **增加次數前先算額度**：LINE 免費方案每月 200 則，**每個好友收一則就算一則**。
+- **加一個 Discord 頻道**：在那個頻道按齒輪 →「整合」→「Webhook」→「新 Webhook」→「複製 Webhook 網址」，到 GitHub 的 `DISCORD_WEBHOOKS` 按 Update，在原本的網址下面**另起一行**貼上（GitHub 不會顯示舊內容，所以要把全部網址重新貼一次）。
+  Discord 沒有每月則數上限，只限制同一個網址每 2 秒最多 5 則。
+- **增加次數前先算額度**：LINE 免費方案每月 200 則（只有 LINE 有這個限制），**每個好友收一則就算一則**。
   現在一天 5 則 × 每月約 22～23 個平日 ≈ 每人每月 115 則，所以**只能有媽媽一個好友**。
   你自己測試完要封鎖官方帳號（封鎖的人不算額度）。
 - **心理價位提醒**：`config.json` 的 `"target_per_qian": 0` 改成例如 `15000`，每錢到 15,000 以上時，那則訊息最上面會用紅字標出來。不會多傳訊息。
 - **手動傳一次**：GitHub → Actions → 金價通知 → Run workflow。
   勾著「測試模式」會傳標題有【測試】的訊息，任何時間都會傳；取消勾選就跟平常一樣，只在平日 08:30～17:00 傳。
+  「傳到哪裡」選 `discord` 就只發 Discord，測試時不會吵到媽媽；選 `line` 只傳 LINE；`all` 兩邊都傳（cron-job.org 用的就是 all）。
 
 ## 出問題時看哪裡
 
@@ -80,7 +85,7 @@ cron-job.org 上的兩個排程（時區都是 Asia/Taipei）：
    - 連續失敗太多次，cron-job.org 會自動停用排程，要回去重新啟用。
 2. **GitHub → Actions → 金價通知**：點進那次執行，看哪一步有紅色叉叉。
    - 「抓國際金價」失敗：XAUS 暫時有問題，那次就不會傳。
-   - 「傳 LINE 訊息」失敗：多半是額度用完（下個月 1 號自動恢復），或 LINE 金鑰失效。
+   - 「傳 LINE／Discord 訊息」失敗：點開看是哪一邊。LINE 多半是額度用完（下個月 1 號自動恢復）或金鑰失效；Discord 出現 404 代表那個 Webhook 被刪了或網址貼錯。一邊失敗不會擋住另一邊。
    - GitHub 會寄「執行失敗」通知到 GitHub 帳號的信箱，記得別讓它進垃圾郵件。
 
 ## 要知道的限制
@@ -92,7 +97,7 @@ cron-job.org 上的兩個排程（時區都是 Asia/Taipei）：
 
 | 檔案 | 用途 |
 |---|---|
-| `bot/main.py` | 主程式：抓價格、更新資料和圖、傳 LINE |
+| `bot/main.py` | 主程式：抓價格、更新資料和圖、傳 LINE 和 Discord |
 | `bot/setup_richmenu.py`、`bot/richmenu.png` | 設定聊天室下方按鈕（已設定好，只需執行一次） |
 | `.github/workflows/gold.yml` | 金價通知的執行步驟 |
 | `.github/workflows/setup-richmenu.yml` | 設定聊天室按鈕的執行步驟 |
