@@ -1,5 +1,5 @@
 """
-金價 LINE 通知機器人
+金價通知機器人（LINE ＋ Discord）
 
 資料來源：XAUS 國際黃金現貨價（免費公開 API，https://xaus.com/api）
   - 即時：/api/v1/spot?currency=TWD&unit=gram   國際金價 × 匯率，換算成台幣每公克
@@ -10,12 +10,18 @@
 
 用法（GitHub Actions 會自動執行，平常不用手動跑）：
   python bot/main.py update          抓價格、更新資料、畫圖、準備訊息
-  python bot/main.py send IMAGE_URL  把準備好的訊息傳到 LINE
+  python bot/main.py send IMAGE_URL  把準備好的訊息傳到 LINE 和 Discord
+
+傳送對象（放在 GitHub Secrets）：
+  LINE_CHANNEL_ACCESS_TOKEN  有設定才傳 LINE
+  DISCORD_WEBHOOKS           有設定才傳 Discord；一行一個網址，可以發到很多個頻道
+環境變數 CHANNELS = all（預設）／line／discord，可以只傳其中一邊（測試用）
 """
 
 import json
 import os
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -281,6 +287,62 @@ def build_message(info, cfg, test=False):
     return {"type": "flex", "altText": alt[:400], "contents": bubble}
 
 
+# ---------- 組 Discord 訊息 ----------
+
+def build_discord(info, cfg, test=False):
+    """Discord webhook 的訊息內容（圖片網址先放 IMAGE_URL，傳送時再換）"""
+    now_q = qian(info["twd_g"])
+    when = info["when"]
+    title = ("【測試】" if test else "") + "黃金參考價"
+
+    lines = [f"## 每錢 {now_q:,} 元"]
+    color = 0xB8860B  # 金色
+    if info.get("prev_g"):
+        prev_q = qian(info["prev_g"])
+        diff = now_q - prev_q
+        pct = diff / prev_q * 100
+        if diff > 0:
+            lines.append(f"🔺 比前一天收盤**漲 {diff:,} 元**（+{pct:.1f}%）")
+            color = 0xD32F2F
+        elif diff < 0:
+            lines.append(f"🔻 比前一天收盤**跌 {-diff:,} 元**（-{-pct:.1f}%）")
+            color = 0x2E7D32
+        else:
+            lines.append("和前一天收盤一樣")
+
+    fields = [{"name": "每一公克", "value": f"{info['twd_g']:,.0f} 元", "inline": True}]
+    if info.get("day_high"):
+        fields += [
+            {"name": "今天最高（每錢）", "value": money(qian(info["day_high"])), "inline": True},
+            {"name": "今天最低（每錢）", "value": money(qian(info["day_low"])), "inline": True},
+        ]
+    fields += [
+        {"name": "國際金價", "value": f"{info['usd_oz']:,.2f} 美元/盎司", "inline": True},
+        {"name": "匯率", "value": f"1 美元 = {info['fx']:.3f} 元", "inline": True},
+    ]
+
+    embed = {
+        "title": title,
+        "description": "\n".join(lines),
+        "color": color,
+        "fields": fields,
+        "image": {"url": "IMAGE_URL"},
+        "footer": {"text": "上圖是近 30 天每錢走勢。國際金價換算的中間價，"
+                           "實際賣出以店家報價為準。"},
+        "timestamp": when.astimezone(timezone.utc).isoformat(),
+    }
+    if cfg.get("page_url"):
+        embed["url"] = cfg["page_url"]  # 點標題就打開走勢圖網頁
+        embed["description"] += f"\n[👉 看詳細走勢圖]({cfg['page_url']})"
+
+    content = ""
+    target = int(cfg.get("target_per_qian") or 0)
+    if target and now_q >= target:
+        content = f"🔔 **已經到你設定的每錢 {target:,} 元了！**"
+    return {"username": "黃金價格偵測器", "content": content, "embeds": [embed],
+            "allowed_mentions": {"parse": []}}
+
+
 # ---------- 主要流程 ----------
 
 def cmd_update(test=False):
@@ -343,6 +405,7 @@ def cmd_update(test=False):
 
     OUT_DIR.mkdir(exist_ok=True)
     save_json(OUT_DIR / "message.json", msg)
+    save_json(OUT_DIR / "discord.json", build_discord(info, cfg, test=test))
     hm = now.strftime("%H:%M")
     in_window = is_weekday and SEND_START <= hm <= SEND_END
     if test:
@@ -352,23 +415,20 @@ def cmd_update(test=False):
     else:
         send = False
         reason = (f"現在台灣時間 {WEEKDAY[now.weekday()]} {hm}，不在平日 "
-                  f"{SEND_START}～{SEND_END}，只更新網頁資料、不傳 LINE")
+                  f"{SEND_START}～{SEND_END}，只更新網頁資料、不傳訊息")
     save_json(OUT_DIR / "status.json", {"send": send, "reason": reason})
     print(f"國際金價 {spot['usd_oz']:,.2f} USD/oz × 匯率 {spot['fx']:.4f} "
           f"= {spot['twd_g']:,.1f} 元/公克，每錢 {qian(spot['twd_g']):,} 元；"
           f"資料狀態 {spot['status']}（{spot['age']} 秒前）；"
-          f"{'會傳 LINE' if send else reason}")
+          f"{'會傳訊息' if send else reason}")
 
 
-def cmd_send(image_url):
-    status = load_json(OUT_DIR / "status.json", {"send": False})
-    if not status.get("send"):
-        print("不傳訊息：", status.get("reason", ""))
-        return
+def send_line(image_url):
+    """傳 LINE。成功回傳 True。"""
     token = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN", "").strip()
     if not token:
-        print("缺少 LINE_CHANNEL_ACCESS_TOKEN（請到 GitHub Secrets 設定）")
-        sys.exit(1)
+        print("LINE：沒有設定 LINE_CHANNEL_ACCESS_TOKEN，略過")
+        return True
     msg = json.loads((OUT_DIR / "message.json").read_text(encoding="utf-8"))
     msg["contents"]["hero"]["url"] = image_url
 
@@ -381,13 +441,86 @@ def cmd_send(image_url):
     else:   # 傳給所有加這個帳號好友的人（建議只有媽媽加）
         url = "https://api.line.me/v2/bot/message/broadcast"
         payload = {"messages": [msg]}
-    r = requests.post(url, headers=headers, json=payload, timeout=30)
+    try:
+        r = requests.post(url, headers=headers, json=payload, timeout=30)
+    except Exception as e:  # noqa: BLE001
+        print("LINE 傳送失敗（連線問題）：", e)
+        return False
     if r.status_code != 200:
         print("LINE 傳送失敗：", r.status_code, r.text)
         if r.status_code == 429:
             print("可能是這個月的免費訊息則數用完了。")
-        sys.exit(1)
+        return False
     print("LINE 傳送成功")
+    return True
+
+
+def discord_webhooks():
+    """DISCORD_WEBHOOKS：一行一個（或用逗號分開），可以發到很多個頻道"""
+    raw = os.environ.get("DISCORD_WEBHOOKS", "")
+    return [u.strip() for u in raw.replace(",", "\n").splitlines() if u.strip()]
+
+
+def send_discord(image_url):
+    """發到每一個 Discord 頻道。全部成功回傳 True。"""
+    hooks = discord_webhooks()
+    if not hooks:
+        print("Discord：沒有設定 DISCORD_WEBHOOKS，略過")
+        return True
+    base = (OUT_DIR / "discord.json").read_text(encoding="utf-8")
+    ok = True
+    for i, hook in enumerate(hooks, 1):
+        name = f"Discord 第 {i} 個頻道"
+        if not hook.startswith("https://"):
+            print(f"{name}：網址格式不對（要 https:// 開頭），略過")
+            ok = False
+            continue
+        payload = json.loads(base)
+        payload["embeds"][0]["image"]["url"] = image_url
+        for attempt in range(3):  # 太快被擋（429）就等一下再試
+            try:
+                r = requests.post(hook, params={"wait": "true"}, json=payload, timeout=30)
+            except Exception as e:  # noqa: BLE001
+                print(f"{name} 傳送失敗（連線問題）：", e)
+                r = None
+                break
+            if r.status_code == 429 and attempt < 2:
+                try:
+                    wait = float(r.json().get("retry_after", 2))
+                except Exception:  # noqa: BLE001
+                    wait = 2
+                time.sleep(min(wait, 10) + 0.5)
+                continue
+            break
+        if r is not None and r.status_code in (200, 204):
+            print(f"{name} 傳送成功")
+        else:
+            ok = False
+            if r is not None:
+                # 不印出網址（網址就是發言鑰匙）
+                print(f"{name} 傳送失敗：", r.status_code, r.text[:300])
+                if r.status_code in (401, 404):
+                    print("  這個 Webhook 可能被刪了或網址貼錯，請重新建立後更新 DISCORD_WEBHOOKS。")
+        time.sleep(0.5)  # 同一個 webhook 每 2 秒最多 5 則，慢慢發
+    return ok
+
+
+def cmd_send(image_url):
+    status = load_json(OUT_DIR / "status.json", {"send": False})
+    if not status.get("send"):
+        print("不傳訊息：", status.get("reason", ""))
+        return
+    channels = os.environ.get("CHANNELS", "all").strip().lower() or "all"
+    if not os.environ.get("LINE_CHANNEL_ACCESS_TOKEN", "").strip() and not discord_webhooks():
+        print("LINE 和 Discord 都沒有設定，沒地方傳（請到 GitHub Secrets 設定）")
+        sys.exit(1)
+    results = []
+    if channels in ("all", "line"):
+        results.append(send_line(image_url))
+    if channels in ("all", "discord"):
+        results.append(send_discord(image_url))
+    if not all(results):
+        sys.exit(1)  # 有任何一邊失敗，讓 GitHub 寄失敗通知（另一邊照樣已經傳了）
 
 
 if __name__ == "__main__":
