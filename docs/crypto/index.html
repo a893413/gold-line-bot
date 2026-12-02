@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>虛擬貨幣行情</title>
+<meta name="theme-color" content="#F7931A">
+<style>
+  :root { --acc:#E8850C; --accbg:#fff4e5; --up:#D32F2F; --down:#2E7D32; --ink:#222; --sub:#666; --muted:#999; --bg:#f7f7f8; --card:#fff; --line:#e6e6ea; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif; -webkit-text-size-adjust:100%; }
+  main { max-width:720px; margin:0 auto; padding:16px; }
+  h1 { font-size:24px; margin:4px 0 2px; color:var(--acc); }
+  .sub { font-size:15px; color:var(--muted); margin-bottom:14px; }
+  .live { color:#2E7D32; }
+  .live::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; background:#2E7D32; margin-right:6px; vertical-align:1px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px 18px; margin-bottom:14px; }
+  .card h2 { font-size:20px; margin:0 0 10px; }
+  button { font:inherit; font-size:17px; padding:8px 10px; border-radius:12px; border:1.5px solid var(--line); background:var(--card); color:var(--ink); min-height:46px; cursor:pointer; }
+  button.on { border-color:var(--acc); background:var(--accbg); color:#8a4b00; font-weight:700; }
+  #coins { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:12px; }
+  #coins button { display:flex; flex-direction:column; align-items:center; line-height:1.25; padding:6px 2px; }
+  #coins small { font-size:14px; font-weight:600; }
+  .u { color:var(--up); } .d { color:var(--down); }
+  .label { font-size:17px; color:var(--sub); }
+  .big { font-size:40px; font-weight:700; line-height:1.15; margin:2px 0; font-variant-numeric:tabular-nums; word-break:break-all; }
+  .chg { font-size:19px; font-weight:700; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+  .mini { font-size:14px; color:var(--muted); }
+  .mini b { display:block; font-size:19px; color:var(--ink); font-weight:600; font-variant-numeric:tabular-nums; }
+  #ranges { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-bottom:12px; }
+  #ranges button { padding:8px 2px; white-space:nowrap; }
+  .units { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:12px; }
+  #chart { position:relative; height:340px; }
+  .tip { font-size:15px; color:var(--sub); text-align:center; margin:8px 0 0; }
+  .msg { font-size:15px; color:var(--up); text-align:center; margin:6px 0 0; }
+  .bar { position:relative; height:14px; border-radius:7px; background:linear-gradient(90deg,#d9ead3,#f3ead2,#f6d5d5); margin:22px 0 8px; }
+  .dot { position:absolute; top:50%; width:22px; height:22px; margin:-11px 0 0 -11px; border-radius:50%; background:var(--acc); border:3px solid #fff; box-shadow:0 0 0 1px var(--acc); }
+  .ends { display:flex; justify-content:space-between; font-size:14px; color:var(--muted); }
+  .ends b { display:block; font-size:16px; color:var(--ink); font-weight:600; font-variant-numeric:tabular-nums; }
+  .ends div:last-child { text-align:right; }
+  .pos { font-size:17px; line-height:1.6; margin-top:10px; }
+  .hold { display:grid; grid-template-columns:auto 1fr auto; gap:8px 10px; align-items:center; font-size:17px; }
+  .hold input { font:inherit; font-size:19px; width:100%; min-width:0; padding:7px 9px; border:1.5px solid var(--line); border-radius:10px; text-align:right; }
+  .hold input:focus { outline:none; border-color:var(--acc); }
+  .hold .v { font-size:15px; color:var(--sub); text-align:right; font-variant-numeric:tabular-nums; min-width:92px; }
+  .worth { font-size:32px; font-weight:700; margin:14px 0 0; font-variant-numeric:tabular-nums; }
+  .worth2 { font-size:17px; color:var(--sub); font-variant-numeric:tabular-nums; }
+  .hint { font-size:14px; color:var(--muted); line-height:1.5; margin-top:6px; }
+  .note { font-size:13px; color:var(--muted); line-height:1.6; }
+</style>
+</head>
+<body>
+<main>
+  <h1>虛擬貨幣行情</h1>
+  <div class="sub" id="updated">讀取中…</div>
+
+  <div id="coins"></div>
+
+  <div class="card">
+    <div class="label" id="pickWhen">　</div>
+    <div class="big" id="pickPrice">—</div>
+    <div class="chg" id="pickChg">　</div>
+    <div class="grid">
+      <div class="mini">24 小時最高<b id="hi">—</b></div>
+      <div class="mini">24 小時最低<b id="lo">—</b></div>
+      <div class="mini" id="otherLbl">換算台幣<b id="other">—</b></div>
+      <div class="mini">24 小時成交額<b id="vol">—</b></div>
+    </div>
+  </div>
+
+  <div id="ranges">
+    <button data-r="1d">24 小時</button>
+    <button data-r="7">1 週</button>
+    <button data-r="30" class="on">1 個月</button>
+    <button data-r="90">3 個月</button>
+    <button data-r="182">6 個月</button>
+    <button data-r="365">1 年</button>
+    <button data-r="730">2 年</button>
+  </div>
+  <div class="card">
+    <div id="chart" role="img" aria-label="K 線走勢圖"></div>
+    <p class="tip">K 線：紅色是漲、綠色是跌。用手指點圖上任何一根，上面會顯示那段時間的價格。</p>
+    <p class="msg" id="chartMsg" hidden></p>
+  </div>
+
+  <div class="units">
+    <button id="uU" class="on">看 USDT</button>
+    <button id="uT">看台幣</button>
+  </div>
+
+  <div class="card">
+    <h2>我的持倉現在值多少？</h2>
+    <div class="hold" id="hold"></div>
+    <div class="worth" id="worth">—</div>
+    <div class="worth2" id="worth2"></div>
+    <div class="hint">輸入每個幣你有幾顆就會自動計算，只存在這支手機（電腦）上，下次打開會記得。</div>
+  </div>
+
+  <div class="card" id="posCard" hidden>
+    <h2 id="posTitle">現在算高還是低？（和近一年比）</h2>
+    <div class="bar"><div class="dot" id="posDot"></div></div>
+    <div class="ends">
+      <div>近一年最低<b id="posLo">—</b><span id="posLoD"></span></div>
+      <div>近一年最高<b id="posHi">—</b><span id="posHiD"></span></div>
+    </div>
+    <div class="pos" id="posTxt"></div>
+  </div>
+
+  <p class="note" id="note">幣價取自幣安（Binance）現貨 USDT 交易對；台幣用 MAX 交易所 USDT/TWD 價格換算，歷史價格的台幣是用目前匯率換算。實際成交價以你使用的交易所為準。虛擬貨幣波動劇烈，所有數據僅供參考，不構成投資建議。</p>
+</main>
+
+<script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+<script>
+(function () {
+  "use strict";
+  var COINS = [["BTC","比特幣"],["ETH","以太幣"],["BNB","幣安幣"],["XRP","瑞波幣"],["SOL","Solana"],["TRX","波場"]];
+  var HOSTS = ["https://data-api.binance.vision", "https://api.binance.com"];
+  var RANGES = { "1d": ["15m", 96], "7": ["1h", 168], "30": ["4h", 180], "90": ["1d", 90],
+                 "182": ["1d", 182], "365": ["1d", 365], "730": ["1d", 730] };
+  var UP = "#D32F2F", DOWN = "#2E7D32", ACC = "#E8850C";
+
+  var st = { coin: "BTC", range: "30", unit: "usdt", fx: null, fxSrc: "", tick: {}, daily: {},
+             candles: [], liveAt: null, dataAt: "", hold: {} };
+  try { st.coin = localStorage.getItem("crypto_coin") || "BTC"; } catch (e) {}
+  try { st.unit = localStorage.getItem("crypto_unit") || "usdt"; } catch (e) {}
+  try { st.hold = JSON.parse(localStorage.getItem("crypto_hold") || "{}") || {}; } catch (e) { st.hold = {}; }
+  if (!COINS.some(function (c) { return c[0] === st.coin; })) st.coin = "BTC";
+
+  function $(id) { return document.getElementById(id); }
+  function name(c) { for (var i = 0; i < COINS.length; i++) if (COINS[i][0] === c) return COINS[i][1]; return c; }
+
+  // ---- 數字格式 ----
+  function fU(v) { if (v == null || isNaN(v)) return "—";
+    if (v >= 100) return v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (v >= 1) return v.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+    return v.toFixed(5); }
+  function fT(v) { if (v == null || isNaN(v)) return "—";
+    if (v >= 1000) return Math.round(v).toLocaleString("en-US");
+    if (v >= 100) return v.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    return v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function inUnit(v) { return st.unit === "twd" && st.fx ? v * st.fx : v; }
+  function fmtUnit(v) { return st.unit === "twd" ? "NT$ " + fT(v) : fU(v) + " USDT"; }
+  function big(v) { if (v >= 1e8) return (v / 1e8).toFixed(2) + " 億"; if (v >= 1e4) return (v / 1e4).toFixed(0) + " 萬"; return Math.round(v).toLocaleString("en-US"); }
+
+  // ---- 台灣時間 ----
+  function tw(sec) { var d = new Date((sec + 8 * 3600) * 1000);
+    return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(),
+             hh: ("0" + d.getUTCHours()).slice(-2), mm: ("0" + d.getUTCMinutes()).slice(-2) }; }
+  function toSec(t) { if (typeof t === "number") return t;
+    if (typeof t === "string") return Date.parse(t + "T00:00:00Z") / 1000;
+    return Date.UTC(t.year, t.month - 1, t.day) / 1000; }
+  function dateTxt(t, withTime) { var x = tw(toSec(t)); return x.y + "/" + x.m + "/" + x.d + (withTime ? " " + x.hh + ":" + x.mm : ""); }
+  function ymd(s) { var p = s.split("-"); return +p[0] + "/" + +p[1] + "/" + +p[2]; }
+
+  function getJSON(u) { return fetch(u, { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
+  function binance(path) { // 依序試兩個幣安網址
+    var i = 0;
+    function next() { var h = HOSTS[i++]; return getJSON(h + path).catch(function (e) { if (i < HOSTS.length) return next(); throw e; }); }
+    return next();
+  }
+
+  // ---- 幣種按鈕 ----
+  function drawCoins() {
+    var box = $("coins"); box.textContent = "";
+    COINS.forEach(function (c) {
+      var b = document.createElement("button");
+      if (c[0] === st.coin) b.className = "on";
+      var t1 = document.createElement("span"); t1.textContent = c[0] + " " + c[1];
+      var t2 = document.createElement("small"); var k = st.tick[c[0]];
+      if (k) { t2.textContent = (k.chg > 0 ? "▲" : k.chg < 0 ? "▼" : "") + Math.abs(k.chg).toFixed(2) + "%"; t2.className = k.chg > 0 ? "u" : k.chg < 0 ? "d" : ""; }
+      else t2.textContent = "　";
+      b.appendChild(t1); b.appendChild(t2);
+      b.addEventListener("click", function () { st.coin = c[0]; try { localStorage.setItem("crypto_coin", st.coin); } catch (e) {} drawCoins(); showNow(); loadChart(); drawPos(); });
+      box.appendChild(b);
+    });
+  }
+
+  // ---- 價格卡 ----
+  function showNow() {
+    var k = st.tick[st.coin]; if (!k) return;
+    $("pickWhen").textContent = st.coin + " " + name(st.coin) + "　現在價格";
+    $("pickPrice").textContent = fmtUnit(inUnit(k.p));
+    var c = $("pickChg"); c.textContent = (k.chg > 0 ? "▲ 24 小時漲 " : k.chg < 0 ? "▼ 24 小時跌 " : "24 小時持平 ") + Math.abs(k.chg).toFixed(2) + "%";
+    c.className = "chg " + (k.chg > 0 ? "u" : k.chg < 0 ? "d" : "");
+    $("hi").textContent = fmtUnit(inUnit(k.hi)); $("lo").textContent = fmtUnit(inUnit(k.lo));
+    if (st.unit === "twd") { $("otherLbl").firstChild.nodeValue = "USDT 報價"; $("other").textContent = fU(k.p) + " USDT"; }
+    else { $("otherLbl").firstChild.nodeValue = "換算台幣"; $("other").textContent = st.fx ? "NT$ " + fT(k.p * st.fx) : "—"; }
+    $("vol").textContent = st.unit === "twd" && st.fx ? "NT$ " + big(k.vol * st.fx) : big(k.vol) + " USDT";
+  }
+  function showPoint(bar) {
+    if (!bar) { showNow(); return; }
+    var daily = RANGES[st.range][0] === "1d" || st.candles.fallback;
+    $("pickWhen").textContent = st.coin + " " + name(st.coin) + "　" + dateTxt(bar.time, !daily) + (daily ? "" : " 起");
+    var close = bar.close != null ? bar.close : bar.value;
+    $("pickPrice").textContent = fmtUnit(close);
+    var c = $("pickChg");
+    if (bar.open != null) { var p = (bar.close - bar.open) / bar.open * 100;
+      c.textContent = "開 " + (st.unit === "twd" ? fT(bar.open) : fU(bar.open)) + "　收 " + (st.unit === "twd" ? fT(bar.close) : fU(bar.close)) + "（" + (p >= 0 ? "+" : "") + p.toFixed(2) + "%）";
+      c.className = "chg " + (p > 0 ? "u" : p < 0 ? "d" : "");
+      $("hi").textContent = fmtUnit(bar.high); $("lo").textContent = fmtUnit(bar.low);
+    } else { c.textContent = "當天收盤"; c.className = "chg"; }
+  }
+
+  // ---- 圖表 ----
+  var chart = null, series = null;
+  function makeChart() {
+    if (!window.LightweightCharts) return false;
+    if (chart) return true;
+    var el = $("chart");
+    chart = LightweightCharts.createChart(el, {
+      autoSize: true,
+      layout: { background: { color: "#ffffff" }, textColor: "#777", fontSize: 12 },
+      grid: { vertLines: { visible: false }, horzLines: { color: "#f0f0f0" } },
+      rightPriceScale: { borderColor: "#e6e6ea" },
+      timeScale: { borderColor: "#e6e6ea", fixLeftEdge: true, fixRightEdge: true,
+        tickMarkFormatter: function (t, type) { var x = tw(toSec(t));
+          if (type === 0) return String(x.y); if (type === 1) return x.y + "/" + x.m;
+          if (type === 2) return x.y + "/" + x.m + "/" + x.d; return x.hh + ":" + x.mm; } },
+      localization: { locale: "zh-TW",
+        timeFormatter: function (t) { return dateTxt(t, RANGES[st.range][0] !== "1d" && !st.candles.fallback); },
+        priceFormatter: function (v) { return v >= 10000 ? Math.round(v).toLocaleString("en-US") : st.unit === "twd" ? fT(v) : fU(v); } },
+      handleScroll: false, handleScale: false,
+      crosshair: { mode: 0 }
+    });
+    chart.subscribeCrosshairMove(function (p) {
+      if (!p || !p.time || !series) { showPoint(null); return; }
+      showPoint(p.seriesData.get(series));
+    });
+    return true;
+  }
+  function setSeries(kind) {
+    if (series) { chart.removeSeries(series); series = null; }
+    series = kind === "candle"
+      ? chart.addCandlestickSeries({ upColor: UP, downColor: DOWN, borderUpColor: UP, borderDownColor: DOWN, wickUpColor: UP, wickDownColor: DOWN })
+      : chart.addAreaSeries({ lineColor: ACC, topColor: "rgba(232,133,12,0.25)", bottomColor: "rgba(232,133,12,0.02)", lineWidth: 2 });
+  }
+  function paint() {
+    if (!makeChart()) { $("chartMsg").hidden = false; $("chartMsg").textContent = "圖表元件載入失敗，請重新整理。"; return; }
+    var c = st.candles;
+    if (c.fallback) { setSeries("line"); series.setData(c.map(function (r) { return { time: r[0], value: inUnit(r[1]) }; })); }
+    else { setSeries("candle"); series.setData(c.map(function (k) { return { time: k[0], open: inUnit(k[1]), high: inUnit(k[2]), low: inUnit(k[3]), close: inUnit(k[4]) }; })); }
+    chart.timeScale().applyOptions({ timeVisible: RANGES[st.range][0] !== "1d" && !c.fallback });
+    chart.timeScale().fitContent();
+  }
+  var chartReq = 0;
+  function loadChart() {
+    var id = ++chartReq, r = RANGES[st.range];
+    $("chartMsg").hidden = true;
+    binance("/api/v3/klines?symbol=" + st.coin + "USDT&interval=" + r[0] + "&limit=" + r[1]).then(function (rows) {
+      if (id !== chartReq) return;
+      st.candles = rows.map(function (k) { return [Math.floor(k[0] / 1000), +k[1], +k[2], +k[3], +k[4]]; });
+      if (r[0] === "1d") st.candles = st.candles.map(function (k) { var x = tw(k[0] - 8 * 3600); return [x.y + "-" + ("0" + x.m).slice(-2) + "-" + ("0" + x.d).slice(-2), k[1], k[2], k[3], k[4]]; });
+      paint();
+    }).catch(function () {
+      if (id !== chartReq) return;
+      var d = (st.daily[st.coin] || []);
+      var days = st.range === "1d" ? 2 : +st.range;
+      st.candles = d.slice(-days); st.candles.fallback = true;
+      $("chartMsg").hidden = false;
+      $("chartMsg").textContent = "暫時連不到即時 K 線，先顯示每日收盤價（" + (st.dataAt || "—") + " 更新）。";
+      if (st.candles.length) paint();
+    });
+  }
+
+  // ---- 近一年高低 ----
+  function drawPos() {
+    var d = (st.daily[st.coin] || []).slice(-365), k = st.tick[st.coin];
+    if (d.length < 30 || !k) { $("posCard").hidden = true; return; }
+    var lo = d[0], hi = d[0];
+    d.forEach(function (r) { if (r[1] < lo[1]) lo = r; if (r[1] > hi[1]) hi = r; });
+    var now = k.p, L = Math.min(lo[1], now), H = Math.max(hi[1], now);
+    var pct = H > L ? (now - L) / (H - L) * 100 : 50;
+    $("posCard").hidden = false;
+    $("posTitle").textContent = st.coin + " 現在算高還是低？（和近一年比）";
+    $("posDot").style.left = Math.max(0, Math.min(100, pct)) + "%";
+    $("posLo").textContent = fmtUnit(inUnit(lo[1])); $("posLoD").textContent = ymd(lo[0]);
+    $("posHi").textContent = fmtUnit(inUnit(hi[1])); $("posHiD").textContent = ymd(hi[0]);
+    var off = (now - hi[1]) / hi[1] * 100;
+    var txt = pct >= 80 ? "接近近一年的高點。" : pct <= 20 ? "接近近一年的低點。" : "在近一年的中間區間。";
+    $("posTxt").textContent = "現在 " + fmtUnit(inUnit(now)) + "，" + txt + "比近一年最高" + (off >= 0 ? "高 " : "低 ") + Math.abs(off).toFixed(1) + "%。";
+  }
+
+  // ---- 持倉試算 ----
+  function drawHoldInputs() {
+    var box = $("hold"); box.textContent = "";
+    COINS.forEach(function (c) {
+      var l = document.createElement("label"); l.textContent = c[0]; l.htmlFor = "h_" + c[0];
+      var i = document.createElement("input"); i.id = "h_" + c[0]; i.type = "number"; i.inputMode = "decimal"; i.min = "0"; i.step = "any"; i.placeholder = "0";
+      if (st.hold[c[0]]) i.value = st.hold[c[0]];
+      i.addEventListener("input", function () { var v = parseFloat(i.value); if (v > 0) st.hold[c[0]] = v; else delete st.hold[c[0]];
+        try { localStorage.setItem("crypto_hold", JSON.stringify(st.hold)); } catch (e) {} drawWorth(); });
+      var v = document.createElement("span"); v.className = "v"; v.id = "hv_" + c[0];
+      box.appendChild(l); box.appendChild(i); box.appendChild(v);
+    });
+  }
+  function drawWorth() {
+    var tot = 0, any = false;
+    COINS.forEach(function (c) { var k = st.tick[c[0]], q = st.hold[c[0]] || 0, el = $("hv_" + c[0]);
+      if (k && q) { var u = q * k.p; tot += u; any = true; el.textContent = st.fx ? "NT$ " + fT(u * st.fx) : fU(u) + " USDT"; } else el.textContent = ""; });
+    if (!any) { $("worth").textContent = "—"; $("worth2").textContent = ""; return; }
+    $("worth").textContent = st.fx ? "約 NT$ " + Math.round(tot * st.fx).toLocaleString("en-US") : fU(tot) + " USDT";
+    $("worth2").textContent = "= " + fU(tot) + " USDT" + (st.fx ? "（1 USDT = " + st.fx.toFixed(3) + " 台幣）" : "");
+  }
+
+  function drawAll() { drawCoins(); showNow(); drawPos(); drawWorth(); }
+
+  // ---- 即時更新（每分鐘；切到別的 App 時暫停，省電） ----
+  function refreshLive() {
+    var syms = encodeURIComponent(JSON.stringify(COINS.map(function (c) { return c[0] + "USDT"; })));
+    return binance("/api/v3/ticker/24hr?symbols=" + syms).then(function (rows) {
+      rows.forEach(function (r) { st.tick[r.symbol.slice(0, -4)] = { p: +r.lastPrice, chg: +r.priceChangePercent, hi: +r.highPrice, lo: +r.lowPrice, vol: +r.quoteVolume }; });
+      st.liveAt = new Date(); var x = tw(Math.floor(st.liveAt.getTime() / 1000));
+      var u = $("updated"); u.className = "sub live"; u.textContent = "即時行情：" + x.hh + ":" + x.mm + " 更新（每分鐘自動更新）";
+      drawAll();
+    }).catch(function () {
+      var u = $("updated"); u.className = "sub"; u.textContent = "資料時間：" + (st.dataAt || "—") + "（即時行情暫時連不到）";
+    });
+  }
+  var timer = null;
+  function startTimer() { stopTimer(); timer = setInterval(function () { refreshLive(); if (st.range === "1d") loadChart(); }, 60000); }
+  function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) stopTimer(); else { refreshLive(); loadChart(); startTimer(); }
+  });
+
+  // ---- 按鈕 ----
+  Array.prototype.forEach.call(document.querySelectorAll("#ranges button"), function (b) {
+    b.addEventListener("click", function () {
+      Array.prototype.forEach.call(document.querySelectorAll("#ranges button"), function (x) { x.classList.toggle("on", x === b); });
+      st.range = b.getAttribute("data-r"); loadChart();
+    });
+  });
+  function setUnit(u) { st.unit = u; try { localStorage.setItem("crypto_unit", u); } catch (e) {}
+    $("uU").classList.toggle("on", u === "usdt"); $("uT").classList.toggle("on", u === "twd");
+    drawAll(); if (st.candles.length) paint(); }
+  $("uU").addEventListener("click", function () { setUnit("usdt"); });
+  $("uT").addEventListener("click", function () { setUnit("twd"); });
+
+  // ---- 開始 ----
+  drawHoldInputs();
+  setUnit(st.unit);
+  var bust = "?t=" + Date.now();
+  Promise.all([
+    getJSON("data/latest.json" + bust).catch(function () { return null; }),
+    getJSON("data/daily.json" + bust).catch(function () { return null; })
+  ]).then(function (res) {
+    var L = res[0], D = res[1];
+    if (L) { st.fx = L.fx; st.fxSrc = L.fx_src; st.dataAt = L.updated;
+      (L.coins || []).forEach(function (c) { if (!st.tick[c.s]) st.tick[c.s] = { p: c.p, chg: c.chg, hi: c.hi, lo: c.lo, vol: c.vol }; });
+      if (L.fx_src) $("note").textContent = $("note").textContent.replace("MAX 交易所 USDT/TWD 價格", L.fx_src + "（" + L.fx.toFixed(3) + "）");
+      $("updated").textContent = "資料時間：" + L.updated; }
+    if (D) st.daily = D.coins || {};
+    drawAll();
+    return refreshLive();
+  }).then(function () { loadChart(); startTimer(); });
+})();
+</script>
+</body>
+</html>
