@@ -1,5 +1,12 @@
 {
   "target_per_qian": 0,
   "chart_days": 30,
-  "page_url": ""
+  "page_url": "",
+  "stock_watch": [
+    "0050",
+    "2330",
+    "2317",
+    "2454",
+    "2382"
+  ]
 }

@@ -129,3 +129,24 @@ cron-job.org 上的兩個排程（POST 到 `.../actions/workflows/crypto.yml/dis
 
 - 訊息標題會依時間自動標成【晨間日線】【午間速報】【歐盤時段】【美盤開盤】【午夜行情】；美股休市日（週末）的晚上那則顯示【晚間行情】。
 - 頻道介紹文：Actions → 虛擬貨幣行情 → Run workflow，「action」選 `intro`，發完到 Discord 對那則訊息按「釘選」。
+
+---
+
+# 台股行情＋每日觀察名單
+
+同一個專案裡的第三個工具，外觀和金價、幣價網頁共用 `docs/theme.css`。
+
+- 網頁：https://a893413.github.io/gold-line-bot/stock/（查任何一檔、K 線＋月線季線、持股試算、近一年高低、每日觀察名單、名單成績單）
+- **收盤價、K 線**：網頁自己向證交所、FinMind 讀取，打開就是最新的。K 線已還原除權息與分割。
+- **盤中價**：GitHub 執行時向 Yahoo Finance 抓，延遲約 20 分鐘。
+- **觀察名單**：收盤後從成交值前 200 名（股價 15 元以上、成交值 1 億以上、不含 ETF 和上櫃）依技術強度排出前 20 名。規則和 Windows 版「台股 AI 儀表板」1.3 相同。分數不是會漲的機率。
+
+| 東西 | 放在哪裡 |
+|---|---|
+| 流程 | `.github/workflows/stock.yml`（台股行情） |
+| 程式 | `bot/stock.py` |
+| 盤中要追蹤的股票 | `config.json` 的 `"stock_watch"` |
+| Discord Webhook（選用，一行一個；沒設定就只更新網頁） | GitHub Secrets → `STOCK_DISCORD_WEBHOOKS` |
+
+- **不用另外設定鬧鐘**：每次「金價通知」或「虛擬貨幣行情」跑完就會接著跑。平日 09:03、10:33、12:00、12:03、13:33 更新盤中價；15:33 或 16:00 產生當天名單，沒成功會在之後的時段補做。
+- **想更密集更新盤中價**：到 cron-job.org 新增排程，時區 Asia/Taipei、時間 `*/15 9-13 * * 1-5`，POST 到 `https://api.github.com/repos/a893413/gold-line-bot/actions/workflows/stock.yml/dispatches`，內容 `{"ref":"main"}`，標頭和金價那兩個排程一樣。
