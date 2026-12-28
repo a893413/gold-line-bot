@@ -4,59 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>虛擬貨幣行情</title>
-<meta name="theme-color" content="#F7931A">
+<meta name="theme-color" content="#191b39">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%238f8bf6'/%3E%3Cpath d='M7 22l6-7 5 4 7-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../theme.css?v=1">
 <style>
-  :root { --acc:#E8850C; --accbg:#fff4e5; --up:#D32F2F; --down:#2E7D32; --ink:#222; --sub:#666; --muted:#999; --bg:#f7f7f8; --card:#fff; --line:#e6e6ea; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif; -webkit-text-size-adjust:100%; }
-  main { max-width:720px; margin:0 auto; padding:16px; }
-  h1 { font-size:24px; margin:4px 0 2px; color:var(--acc); }
-  .sub { font-size:15px; color:var(--muted); margin-bottom:14px; }
-  .live { color:#2E7D32; }
-  .live::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; background:#2E7D32; margin-right:6px; vertical-align:1px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px 18px; margin-bottom:14px; }
-  .card h2 { font-size:20px; margin:0 0 10px; }
-  button { font:inherit; font-size:17px; padding:8px 10px; border-radius:12px; border:1.5px solid var(--line); background:var(--card); color:var(--ink); min-height:46px; cursor:pointer; }
-  button.on { border-color:var(--acc); background:var(--accbg); color:#8a4b00; font-weight:700; }
-  #coins { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:12px; }
-  #coins button { display:flex; flex-direction:column; align-items:center; line-height:1.25; padding:6px 2px; }
-  #coins small { font-size:14px; font-weight:600; }
-  .u { color:var(--up); } .d { color:var(--down); }
-  .label { font-size:17px; color:var(--sub); }
-  .big { font-size:40px; font-weight:700; line-height:1.15; margin:2px 0; font-variant-numeric:tabular-nums; word-break:break-all; }
-  .chg { font-size:19px; font-weight:700; }
-  .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
-  .mini { font-size:14px; color:var(--muted); }
-  .mini b { display:block; font-size:19px; color:var(--ink); font-weight:600; font-variant-numeric:tabular-nums; }
-  #ranges { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-bottom:12px; }
-  #ranges button { padding:8px 2px; white-space:nowrap; }
-  .units { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:12px; }
-  #chart { position:relative; height:340px; }
-  .tip { font-size:15px; color:var(--sub); text-align:center; margin:8px 0 0; }
-  .msg { font-size:15px; color:var(--up); text-align:center; margin:6px 0 0; }
-  .bar { position:relative; height:14px; border-radius:7px; background:linear-gradient(90deg,#d9ead3,#f3ead2,#f6d5d5); margin:22px 0 8px; }
-  .dot { position:absolute; top:50%; width:22px; height:22px; margin:-11px 0 0 -11px; border-radius:50%; background:var(--acc); border:3px solid #fff; box-shadow:0 0 0 1px var(--acc); }
-  .ends { display:flex; justify-content:space-between; font-size:14px; color:var(--muted); }
-  .ends b { display:block; font-size:16px; color:var(--ink); font-weight:600; font-variant-numeric:tabular-nums; }
-  .ends div:last-child { text-align:right; }
-  .pos { font-size:17px; line-height:1.6; margin-top:10px; }
+  #coins { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:14px; }
+  #coins button { display:flex; flex-direction:column; align-items:center; line-height:1.3; padding:7px 2px; }
+  #coins small { font-size:14px; font-weight:700; }
+  #coins button.on small { color:var(--acc-ink); }
+  @media (min-width:640px) { #coins { grid-template-columns:repeat(6,1fr); } }
+  @media (max-width:480px) { .big { font-size:36px; } .mini { padding:10px; } .mini b { font-size:16.5px; } }
+  .units { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:14px; }
+  #chart { position:relative; height:340px; } @media (min-width:1000px) { #chart { height:420px; } }
   .hold { display:grid; grid-template-columns:auto 1fr auto; gap:8px 10px; align-items:center; font-size:17px; }
-  .hold input { font:inherit; font-size:19px; width:100%; min-width:0; padding:7px 9px; border:1.5px solid var(--line); border-radius:10px; text-align:right; }
-  .hold input:focus { outline:none; border-color:var(--acc); }
-  .hold .v { font-size:15px; color:var(--sub); text-align:right; font-variant-numeric:tabular-nums; min-width:92px; }
-  .worth { font-size:32px; font-weight:700; margin:14px 0 0; font-variant-numeric:tabular-nums; }
-  .worth2 { font-size:17px; color:var(--sub); font-variant-numeric:tabular-nums; }
-  .hint { font-size:14px; color:var(--muted); line-height:1.5; margin-top:6px; }
-  .note { font-size:13px; color:var(--muted); line-height:1.6; }
+  .hold input { font-size:19px; width:100%; min-width:0; padding:7px 10px; text-align:right; }
+  .hold .v { font-size:15px; color:var(--sub); text-align:right; min-width:92px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>虛擬貨幣行情</h1>
+  <div class="top"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5.5-6 4 3.5L20 6" stroke="url(#logoG)"/><circle cx="20" cy="6" r="1.6" fill="#ffb547" stroke="none"/><defs><linearGradient id="logoG" x1="0" x2="1"><stop stop-color="#b9b6ff"/><stop offset="1" stop-color="#ffb547"/></linearGradient></defs></svg></span><h1>虛擬貨幣行情</h1><nav class="nav"><a href="../stock/">台股</a><a href="./" class="on">幣價</a><a href="../">金價</a></nav></div>
   <div class="sub" id="updated">讀取中…</div>
 
   <div id="coins"></div>
 
+  <div class="cols"><div>
   <div class="card">
     <div class="label" id="pickWhen">　</div>
     <div class="big" id="pickPrice">—</div>
@@ -79,11 +51,12 @@
     <button data-r="730">2 年</button>
   </div>
   <div class="card">
-    <div id="chart" role="img" aria-label="K 線走勢圖"></div>
+    <div class="well" style="padding:8px"><div id="chart" role="img" aria-label="K 線走勢圖"></div></div>
     <p class="tip">K 線：紅色是漲、綠色是跌。用手指點圖上任何一根，上面會顯示那段時間的價格。</p>
     <p class="msg" id="chartMsg" hidden></p>
   </div>
 
+  </div><div>
   <div class="units">
     <button id="uU" class="on">看 USDT</button>
     <button id="uT">看台幣</button>
@@ -106,6 +79,7 @@
     </div>
     <div class="pos" id="posTxt"></div>
   </div>
+  </div></div>
 
   <p class="note" id="note">幣價取自幣安（Binance）現貨 USDT 交易對；台幣用 MAX 交易所 USDT/TWD 價格換算，歷史價格的台幣是用目前匯率換算。實際成交價以你使用的交易所為準。虛擬貨幣波動劇烈，所有數據僅供參考，不構成投資建議。</p>
 </main>
@@ -118,7 +92,7 @@
   var HOSTS = ["https://data-api.binance.vision", "https://api.binance.com"];
   var RANGES = { "1d": ["15m", 96], "7": ["1h", 168], "30": ["4h", 180], "90": ["1d", 90],
                  "182": ["1d", 182], "365": ["1d", 365], "730": ["1d", 730] };
-  var UP = "#D32F2F", DOWN = "#2E7D32", ACC = "#E8850C";
+  var UP = "#ff5c7a", DOWN = "#3ddc97", ACC = "#b9b6ff";
 
   var st = { coin: "BTC", range: "30", unit: "usdt", fx: null, fxSrc: "", tick: {}, daily: {},
              candles: [], liveAt: null, dataAt: "", hold: {} };
@@ -210,10 +184,10 @@
     var el = $("chart");
     chart = LightweightCharts.createChart(el, {
       autoSize: true,
-      layout: { background: { color: "#ffffff" }, textColor: "#777", fontSize: 12 },
-      grid: { vertLines: { visible: false }, horzLines: { color: "#f0f0f0" } },
-      rightPriceScale: { borderColor: "#e6e6ea" },
-      timeScale: { borderColor: "#e6e6ea", fixLeftEdge: true, fixRightEdge: true,
+      layout: { background: { color: "#1b1e40" }, textColor: "#b3b7e2", fontSize: 12 },
+      grid: { vertLines: { visible: false }, horzLines: { color: "rgba(255,255,255,.07)" } },
+      rightPriceScale: { borderColor: "rgba(255,255,255,.12)" },
+      timeScale: { borderColor: "rgba(255,255,255,.12)", fixLeftEdge: true, fixRightEdge: true,
         tickMarkFormatter: function (t, type) { var x = tw(toSec(t));
           if (type === 0) return String(x.y); if (type === 1) return x.y + "/" + x.m;
           if (type === 2) return x.y + "/" + x.m + "/" + x.d; return x.hh + ":" + x.mm; } },
@@ -233,7 +207,7 @@
     if (series) { chart.removeSeries(series); series = null; }
     series = kind === "candle"
       ? chart.addCandlestickSeries({ upColor: UP, downColor: DOWN, borderUpColor: UP, borderDownColor: DOWN, wickUpColor: UP, wickDownColor: DOWN })
-      : chart.addAreaSeries({ lineColor: ACC, topColor: "rgba(232,133,12,0.25)", bottomColor: "rgba(232,133,12,0.02)", lineWidth: 2 });
+      : chart.addAreaSeries({ lineColor: ACC, topColor: "rgba(143,139,246,0.35)", bottomColor: "rgba(143,139,246,0.02)", lineWidth: 2 });
   }
   function paint() {
     if (!makeChart()) { $("chartMsg").hidden = false; $("chartMsg").textContent = "圖表元件載入失敗，請重新整理。"; return; }
