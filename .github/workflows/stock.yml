@@ -1,0 +1,52 @@
+name: 台股行情
+
+on:
+  # 跟著「金價通知」和「虛擬貨幣行情」的時間一起跑，不用另外設定鬧鐘：
+  #   平日 09:03、10:33、12:00、12:03、13:33 更新盤中價；15:33、16:00 產生當天名單
+  workflow_run:
+    workflows: [金價通知, 虛擬貨幣行情]
+    types: [completed]
+  # 想更密集更新盤中價，可以在 cron-job.org 另外呼叫這個；也可以在 Actions 頁面手動按
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stock
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: 安裝套件
+        run: pip install requests==2.32.3
+
+      - name: 更新盤中價或產生名單
+        run: python bot/stock.py update
+
+      - name: 存檔（更新網頁資料）
+        run: |
+          git config user.name "stock-bot"
+          git config user.email "stock-bot@users.noreply.github.com"
+          mkdir -p docs/stock/data
+          git add docs/stock
+          git diff --cached --quiet && echo "資料沒有變化" && exit 0
+          git commit -m "更新台股 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
+          git pull --rebase origin main || true
+          git push || (sleep 5 && git pull --rebase origin main && git push)
+
+      - name: 發 Discord（有設定才發）
+        env:
+          STOCK_DISCORD_WEBHOOKS: ${{ secrets.STOCK_DISCORD_WEBHOOKS }}
+        run: python bot/stock.py send
