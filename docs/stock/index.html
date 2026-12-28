@@ -128,6 +128,7 @@
   function put(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   var okId = function (x) { return /^(TAIEX|[0-9]{4}[0-9A-Z]{0,2})$/.test(x); };
   var L0 = get("stock_list", DEF); if (Array.isArray(L0)) st.list = L0.filter(okId); if (!st.list.length) st.list = DEF.slice();
+  st.names = get("stock_names", {}) || {}; // 上櫃股票的名稱（證交所的資料裡沒有）
   st.hold = get("stock_hold", {}) || {}; st.id = get("stock_id", "TAIEX"); if (!okId(st.id)) st.id = "TAIEX";
 
   function $(id) { return document.getElementById(id); }
@@ -147,7 +148,7 @@
   function name(id) {
     if (st.close && st.close.rows[id]) return st.close.rows[id][0];
     var p = st.picks && st.picks.picks.find(function (x) { return x.code === id; });
-    return FIX[id] || (p && p.name) || "";
+    return FIX[id] || (p && p.name) || st.names[id] || "";
   }
 
   // ---- 現在價格：今天的盤中價 > 證交所收盤價 > K 線最後一根 ----
@@ -217,6 +218,12 @@
       return { bars: out.reverse(), note: note };
     });
   }
+  function askName(id) {
+    if (name(id) || id === "TAIEX") return;
+    fm("TaiwanStockInfo", id, "2000-01-01").then(function (a) {
+      var t = a.length && a[a.length - 1].stock_name; if (!t) return; st.names[id] = t; put("stock_names", st.names); names(); drawStocks(); if (st.id === id) { showNow(); drawPos(); }
+    }).catch(function () {});
+  }
   function load(id) {
     if (st.bars[id] && Date.now() - st.bars[id].got < 18e5) return Promise.resolve(st.bars[id]);
     return fm("TaiwanStockPrice", id, addD(tw().d, -830)).then(function (rows) {
@@ -271,6 +278,7 @@
   function paintDay() {
     if (!makeChart()) return msg("圖表元件載入失敗，請重新整理。");
     clear(); var l = st.live, q = l && l.q[st.id];
+    if (!l) return msg("還沒有盤中走勢，開盤日早上 9 點多開始更新。");
     if (!q || !q.line.length) return msg("這檔沒有盤中走勢（只有加權指數、預設幾檔和觀察名單有）。");
     main = chart.addAreaSeries({ lineColor: ACC, topColor: "rgba(143,139,246,.35)", bottomColor: "rgba(143,139,246,.02)", lineWidth: 2 }); series.push(main);
     main.setData(q.line.map(function (r) { return { time: Date.parse(l.date + "T" + r[0] + ":00Z") / 1000, value: r[1] }; }));
@@ -282,7 +290,7 @@
     var id = st.id, k = ++req; msg(""); $("lg").hidden = st.range === "1d";
     if (st.range === "1d") paintDay();
     return load(id).then(function (b) {
-      if (k !== req) return; showNow(); drawStocks(); drawPos(); drawWorth();
+      if (k !== req) return; askName(id); showNow(); drawStocks(); drawPos(); drawWorth();
       if (st.range !== "1d") { paint(withToday(id, b)); msg(b.note); }
     }).catch(function (e) {
       if (k !== req) return; if (chart && st.range !== "1d") clear(); $("posCard").hidden = true;
